@@ -10,6 +10,7 @@ ARG RPP_DEV_REF=develop
 ENV DEBIAN_FRONTEND=noninteractive
 ENV ROS_DISTRO=lyrical
 ENV RPP_USE_ROS2_COMPILATION=true
+ENV WORKSPACE_PATH=/workspaces/rpp/ros2_ws
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
@@ -18,24 +19,16 @@ RUN apt-get update --error-on=any \
         bash-completion \
         build-essential \
         ca-certificates \
-        capnproto=1.1.0-2.1 \
         clang-format \
         clang-tidy \
         cmake \
-        gdb \
         git \
         less \
-        libcapnp-dev=1.1.0-2.1 \
-        libspdlog-dev \
         libxcb-cursor0 \
-        nlohmann-json3-dev \
         openssh-client \
-        pybind11-dev \
         python3-colcon-argcomplete \
         python3-colcon-common-extensions \
-        python3-dev \
         python3-pip \
-        python3-pyqt6 \
         python3-venv \
         sudo \
     && rm -rf /var/lib/apt/lists/*
@@ -49,20 +42,17 @@ RUN python3 -m venv --system-site-packages /opt/rpp-venv \
     && chown -R "${USERNAME}:${USER_GID}" /opt/rpp-venv
 
 ENV PATH="/opt/rpp-venv/bin:${PATH}"
+ENV PYTHONPATH="/opt/rpp-venv/lib/python3.14/site-packages:${PYTHONPATH}"
 
-ENV PYTHONPATH="/opt/rpp-venv/lib/python3.14/site-packages:\
-/workspaces/rpp/ros2_ws/src/rpp_dev/src/rpp_py:\
-/workspaces/rpp/ros2_ws/src/rpp_libraries/more_common:${PYTHONPATH}"
+COPY setup.sh install_dependencies.sh ros_python_packages.py /opt/rpp-setup/
 
-# setup.sh initializes all submodules, including src/rpp_demos/tutorials.
 # This development image is the recommended environment for running the tutorials:
 # it includes their sources, RPP runtime, and native registration dependencies.
 RUN --mount=type=ssh \
     install -d -m 0700 /root/.ssh \
     && ssh-keyscan github.com > /root/.ssh/known_hosts \
     && mkdir -p /workspaces/rpp/ros2_ws/src/rpp_libraries \
-    && git clone --branch "${RPP_DEV_REF}" "${RPP_DEV_REPOSITORY}" /workspaces/rpp/ros2_ws/src/rpp_dev \
-    && cd /workspaces/rpp/ros2_ws/src/rpp_dev && source /opt/ros/lyrical/setup.bash && ./setup.sh \
+    && git clone --recurse-submodules --branch "${RPP_DEV_REF}" "${RPP_DEV_REPOSITORY}" "${WORKSPACE_PATH}/src/rpp_dev" \
     && git clone --recurse-submodules git@github.com:MOREnvironment/more_common.git /workspaces/rpp/ros2_ws/src/rpp_libraries/more_common \
     && git clone --recurse-submodules git@github.com:MOREnvironment/more_sensors.git /workspaces/rpp/ros2_ws/src/rpp_libraries/more_sensors \
     && git clone --recurse-submodules git@github.com:MOREnvironment/more_dynamics.git /workspaces/rpp/ros2_ws/src/rpp_libraries/more_dynamics \
@@ -75,22 +65,16 @@ RUN --mount=type=ssh \
 USER ${USERNAME}
 
 
-RUN cd /workspaces/rpp/ros2_ws \
-    && source /opt/ros/lyrical/setup.bash \
-    && pip install --no-cache-dir -e /workspaces/rpp/ros2_ws/src/rpp_libraries/more_common \
-    && pip install --no-cache-dir -e /workspaces/rpp/ros2_ws/src/rpp_libraries/more_sensors \
-    && pip install --no-cache-dir -e /workspaces/rpp/ros2_ws/src/rpp_libraries/more_dynamics \
-    && pip install --no-cache-dir -e /workspaces/rpp/ros2_ws/src/rpp_libraries/more_simulation \
-    && colcon build --base-paths src/rpp_dev/src --packages-up-to rpp_cpp rpp_ros2 --symlink-install --cmake-args -DBUILD_TESTING=OFF \
-    && colcon build --packages-select marble_control_msgs --symlink-install --cmake-args -DBUILD_TESTING=OFF \
-    && source /workspaces/rpp/ros2_ws/install/setup.bash \
-    && rpp init-home \
-    && rpp library register /workspaces/rpp/ros2_ws/src/rpp_libraries/more_sensors --link \
-    && rpp library register /workspaces/rpp/ros2_ws/src/rpp_libraries/more_dynamics --link \
-    && rpp library register /workspaces/rpp/ros2_ws/src/rpp_libraries/more_simulation --link \
-    && rpp library register /workspaces/rpp/ros2_ws/src/rpp_libraries/rpp_control --link \
-    && colcon build --symlink-install --cmake-args -DBUILD_TESTING=OFF \
-    && source /workspaces/rpp/ros2_ws/install/setup.bash
+RUN RPP_DEV_DIR="${WORKSPACE_PATH}/src/rpp_dev" bash /opt/rpp-setup/setup.sh --ros-build --with-pyqt6 \
+    --ros-package "${WORKSPACE_PATH}/src/marble_control_msgs" \
+    --python-project "${WORKSPACE_PATH}/src/rpp_libraries/more_common" \
+    --python-project "${WORKSPACE_PATH}/src/rpp_libraries/more_sensors" \
+    --python-project "${WORKSPACE_PATH}/src/rpp_libraries/more_dynamics" \
+    --python-project "${WORKSPACE_PATH}/src/rpp_libraries/more_simulation" \
+    --plugin-library "${WORKSPACE_PATH}/src/rpp_libraries/more_sensors" \
+    --plugin-library "${WORKSPACE_PATH}/src/rpp_libraries/more_dynamics" \
+    --plugin-library "${WORKSPACE_PATH}/src/rpp_libraries/more_simulation" \
+    --ros-library "${WORKSPACE_PATH}/src/rpp_libraries/rpp_control"
 
 RUN printf '%s\n' \
         'source /opt/ros/lyrical/setup.bash' \
@@ -98,6 +82,9 @@ RUN printf '%s\n' \
         '    source /workspaces/rpp/ros2_ws/install/setup.bash' \
         'fi' \
         'source /usr/share/colcon_argcomplete/hook/colcon-argcomplete.bash' \
+        'if command -v rpp >/dev/null 2>&1; then' \
+        '    eval "$(rpp completion --shell bash)"' \
+        'fi' \
         >> "/home/${USERNAME}/.bashrc"
 
 WORKDIR /workspaces/rpp_dev

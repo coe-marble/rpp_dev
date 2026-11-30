@@ -10,4 +10,4 @@ DOCKER_BUILDKIT=1 docker build --network=host \
     --tag "${image_tag}" \
     --file "${script_dir}/Dockerfile" \
     "$@" \
-    "${script_dir}"
+    "${script_dir}/../.."
