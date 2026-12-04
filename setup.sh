@@ -42,6 +42,16 @@ while (( $# > 0 )); do
     esac
 done
 
+ros_compilation="${USE_ROS2_COMPILATION:-false}"
+case "${ros_compilation,,}" in
+    true|1) ros_compilation=true ;;
+    *) ros_compilation=false ;;
+esac
+if [[ "${mode}" == --ros-build && "${ros_compilation}" == false ]]; then
+    echo '--ros-build requires USE_ROS2_COMPILATION=true.' >&2
+    exit 1
+fi
+
 venv_python=$(command -v python3 || true)
 
 if [ ! -x "$venv_python" ]; then
@@ -84,7 +94,7 @@ build_ros_packages() {
         packages+=("${source_dir##*/}")
     done
     "${venv_python}" "${colcon_entrypoint}" build \
-        --base-paths "${python_sources}" "${python_projects[@]}" \
+        --base-paths "${rpp_python_projects[@]}" "${python_projects[@]}" \
             "${repository_dir}/src/"{rpp_cpp,rpp_interfaces,rpp_ros2} \
             "${ros_packages[@]}" "${ros_libraries[@]}" \
         --packages-select "${packages[@]}" --symlink-install --parallel-workers 2 \
@@ -100,40 +110,52 @@ if [[ "${mode}" == setup ]]; then
     git -C "${repository_dir}" submodule update --init --recursive
 fi
 
-ros_compilation="${RPP_USE_ROS2_COMPILATION:-false}"
-if [[ "${ros_compilation,,}" != true && "${mode}" != --ros-build && "${mode}" != --ros-dependencies ]]; then
+if [[ "${ros_compilation}" == false && "${mode}" != --ros-dependencies ]]; then
     RPP_DEV_DIR="${repository_dir}" bash "${setup_dir}/install_dependencies.sh" "${pyqt6_args[@]}"
     exit
 fi
 
 repository_dir=$(cd -- "${repository_dir}" && pwd)
 workspace_dir=$(cd -- "${WORKSPACE_PATH:-${repository_dir}}" && pwd)
-python_sources="${workspace_dir}/build/rpp_python_sources"
 if [[ "${mode}" == --ros-dependencies ]]; then
-    "$venv_python" "${setup_dir}/ros_python_packages.py" \
-        "${repository_dir}" "${python_sources}" --dependencies-only "${pyqt6_args[@]}"
+    RPP_DEV_DIR="${repository_dir}" bash "${setup_dir}/install_dependencies.sh" \
+        --dependencies-only "${pyqt6_args[@]}"
     exit
 fi
 
 if [[ "${mode}" == --ros-build ]]; then
     source_ros_setup "/opt/ros/${ROS_DISTRO:-lyrical}/setup.bash"
-    export RPP_USE_ROS2_COMPILATION=true
+    export USE_ROS2_COMPILATION=true
 fi
 colcon_entrypoint="$(command -v colcon)"
 cd "${workspace_dir}"
+rpp_python_projects=()
+for project_file in "${repository_dir}"/src/*/pyproject.toml; do
+    [[ -f "${project_file}" ]] || continue
+    project_dir="${project_file%/*}"
+    if [[ ! -f "${project_dir}/package.xml" || ! -f "${project_dir}/setup.py" ]]; then
+        echo "Colcon packaging is missing in ${project_dir}. Update the rpp_dev submodule revisions." >&2
+        exit 1
+    fi
+    rpp_python_projects+=("${project_dir}")
+done
+if (( ${#rpp_python_projects[@]} == 0 )); then
+    echo 'No RPP Python projects found. Initialize the rpp_dev submodules.' >&2
+    exit 1
+fi
 python_project_args=()
 for project_dir in "${python_projects[@]}"; do
     python_project_args+=(--python-project "${project_dir}")
 done
-"$venv_python" "${setup_dir}/ros_python_packages.py" \
-    "${repository_dir}" "${python_sources}" "${python_project_args[@]}" "${pyqt6_args[@]}"
-"$venv_python" "${colcon_entrypoint}" build --paths "${python_sources}"/* "${python_projects[@]}"
+RPP_DEV_DIR="${repository_dir}" bash "${setup_dir}/install_dependencies.sh" \
+    --dependencies-only "${python_project_args[@]}" "${pyqt6_args[@]}"
+"$venv_python" "${colcon_entrypoint}" build --paths "${rpp_python_projects[@]}" "${python_projects[@]}"
 
 if [[ "${mode}" == --ros-build ]]; then
     source_ros_setup "${workspace_dir}/install/setup.bash"
     build_ros_packages "${repository_dir}/src/rpp_cpp" "${ros_packages[@]}"
-    rpp init-home
     rpp registry config set RPP_CPP_CORE_PATH "${workspace_dir}/build/rpp_cpp"
+    rpp init-home
     rpp library register "${repository_dir}/src/rpp_interfaces" --link --jobs 2
     build_ros_packages "${repository_dir}/src/rpp_interfaces"
     build_ros_packages "${repository_dir}/src/rpp_ros2"

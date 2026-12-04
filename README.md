@@ -2,7 +2,7 @@
 
 Integration checkout and pinned submodules for the Robotics [Plugin][glossary-plugin] Platform.
 
-With ROS 2 sourced and `RPP_USE_ROS2_COMPILATION=true`, `./setup.sh` installs
+With ROS 2 sourced and `USE_ROS2_COMPILATION=true`, `./setup.sh` installs
 the RPP Python projects through colcon. Source the resulting
 `${WORKSPACE_PATH}/install/setup.bash` before building the native packages.
 If `WORKSPACE_PATH` is unset, setup uses this checkout as the workspace.

@@ -22,17 +22,69 @@ for project_dir in "${repository_dir}"/src/*; do
     editable_projects+=(-e "$project_dir")
 done
 
-if (( ${#editable_projects[@]} == 0 )); then
-    exit
+dependencies_only=false
+with_pyqt6=false
+python_projects=()
+while (( $# > 0 )); do
+    case "$1" in
+        --dependencies-only) dependencies_only=true; shift ;;
+        --with-pyqt6) with_pyqt6=true; shift ;;
+        --python-project) python_projects+=("$2"); shift 2 ;;
+        *) echo "Unknown installer option: $1" >&2; exit 1 ;;
+    esac
+done
+
+if ! "$venv_python" -c 'import packaging, sys; sys.version_info >= (3, 11) or __import__("tomli")'; then
+    "$venv_python" -m pip install --no-cache-dir packaging 'tomli; python_version < "3.11"'
 fi
 
-if [[ "${1-}" == --with-pyqt6 ]]; then
-    "$venv_python" -m pip install --no-cache-dir "PyQt6>=6.4,<7" "${editable_projects[@]}"
-else
-    if ! "$venv_python" -c 'import packaging, sys; sys.version_info >= (3, 11) or __import__("tomli")'; then
-        "$venv_python" -m pip install --no-cache-dir packaging 'tomli; python_version < "3.11"'
-    fi
-    "$venv_python" "${setup_dir}/ros_python_packages.py" \
-        "${repository_dir}" "${repository_dir}" --dependencies-only
+# Install external dependencies together without asking pip to resolve local RPP projects.
+"$venv_python" - "${repository_dir}" "${with_pyqt6}" "${python_projects[@]}" <<'PYTHON'
+from pathlib import Path
+import subprocess
+import sys
+
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
+
+repository, with_pyqt6, *additional_projects = sys.argv[1:]
+projects = [
+    tomllib.loads(path.read_text())["project"]
+    for path in sorted(Path(repository).glob("src/*/pyproject.toml"))
+]
+if additional_projects:
+    from colcon_python_setup_py.package_identification.python_setup_py import get_setup_information
+
+    for directory in additional_projects:
+        setup = get_setup_information(Path(directory) / "setup.py")
+        projects.append({
+            "name": setup["metadata"]["name"],
+            "dependencies": setup["install_requires"] or [],
+        })
+
+excluded = {canonicalize_name(project["name"]) for project in projects}
+if with_pyqt6 == "false":
+    excluded.add("pyqt6")  # Older revisions still declare Qt as a core dependency.
+requirements = {
+    dependency
+    for project in projects
+    for dependency in project.get("dependencies", [])
+    if canonicalize_name(Requirement(dependency).name) not in excluded
+}
+if with_pyqt6 == "true":
+    requirements.add("PyQt6>=6.4,<7")
+if requirements:
+    subprocess.run(
+        [sys.executable, "-m", "pip", "install", "--no-cache-dir", *sorted(requirements)],
+        check=True,
+    )
+PYTHON
+
+if [[ "${dependencies_only}" == false && "${#editable_projects[@]}" -gt 0 ]]; then
     "$venv_python" -m pip install --no-cache-dir --no-deps "${editable_projects[@]}"
 fi

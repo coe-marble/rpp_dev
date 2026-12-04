@@ -9,7 +9,7 @@ ARG RPP_DEV_REF=develop
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV ROS_DISTRO=lyrical
-ENV RPP_USE_ROS2_COMPILATION=true
+ENV USE_ROS2_COMPILATION=true
 ENV WORKSPACE_PATH=/workspaces/rpp/ros2_ws
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -44,7 +44,7 @@ RUN python3 -m venv --system-site-packages /opt/rpp-venv \
 ENV PATH="/opt/rpp-venv/bin:${PATH}"
 ENV PYTHONPATH="/opt/rpp-venv/lib/python3.14/site-packages:${PYTHONPATH}"
 
-COPY setup.sh install_dependencies.sh ros_python_packages.py /opt/rpp-setup/
+COPY setup.sh install_dependencies.sh /opt/rpp-setup/
 
 # This development image is the recommended environment for running the tutorials:
 # it includes their sources, RPP runtime, and native registration dependencies.
