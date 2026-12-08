@@ -154,7 +154,8 @@ if (( ${#rpp_python_projects[@]} == 0 )); then
 fi
 RPP_DEV_DIR="${repository_dir}" bash "${setup_dir}/install_dependencies.sh" \
     --dependencies-only "${python_project_args[@]}" "${pyqt6_args[@]}"
-"$venv_python" "${colcon_entrypoint}" build --paths "${rpp_python_projects[@]}" "${python_projects[@]}"
+"$venv_python" "${colcon_entrypoint}" build --symlink-install \
+    --paths "${rpp_python_projects[@]}" "${python_projects[@]}"
 
 if [[ "${mode}" == --ros-build ]]; then
     source_ros_setup "${workspace_dir}/install/setup.bash"
