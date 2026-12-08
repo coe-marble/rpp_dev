@@ -11,7 +11,7 @@ plugin_libraries=()
 python_projects=()
 
 usage() {
-    echo "Usage: $0 [--install|--ros-dependencies|--ros-build [--ros-package DIR|--ros-library DIR|--plugin-library DIR|--python-project DIR]...] [--with-pyqt6]" >&2
+    echo "Usage: $0 [--install|--ros-dependencies|--ros-build] [--with-pyqt6] [--python-project DIR]... [--ros-package DIR|--ros-library DIR|--plugin-library DIR]..." >&2
     exit 1
 }
 
@@ -27,14 +27,19 @@ while (( $# > 0 )); do
             pyqt6_args=(--with-pyqt6)
             shift
             ;;
-        --ros-package|--ros-library|--plugin-library|--python-project)
+        --python-project)
+            [[ "${mode}" == --ros-build || "${mode}" == --ros-dependencies ]] &&
+                (( $# >= 2 )) || usage
+            python_projects+=("$(cd -- "$2" && pwd)")
+            shift 2
+            ;;
+        --ros-package|--ros-library|--plugin-library)
             [[ "${mode}" == --ros-build ]] && (( $# >= 2 )) || usage
             project_dir=$(cd -- "$2" && pwd)
             case "$1" in
                 --ros-package) ros_packages+=("${project_dir}") ;;
                 --ros-library) ros_libraries+=("${project_dir}") ;;
                 --plugin-library) plugin_libraries+=("${project_dir}") ;;
-                --python-project) python_projects+=("${project_dir}") ;;
             esac
             shift 2
             ;;
@@ -117,9 +122,13 @@ fi
 
 repository_dir=$(cd -- "${repository_dir}" && pwd)
 workspace_dir=$(cd -- "${WORKSPACE_PATH:-${repository_dir}}" && pwd)
+python_project_args=()
+for project_dir in "${python_projects[@]}"; do
+    python_project_args+=(--python-project "${project_dir}")
+done
 if [[ "${mode}" == --ros-dependencies ]]; then
     RPP_DEV_DIR="${repository_dir}" bash "${setup_dir}/install_dependencies.sh" \
-        --dependencies-only "${pyqt6_args[@]}"
+        --dependencies-only "${python_project_args[@]}" "${pyqt6_args[@]}"
     exit
 fi
 
@@ -143,10 +152,6 @@ if (( ${#rpp_python_projects[@]} == 0 )); then
     echo 'No RPP Python projects found. Initialize the rpp_dev submodules.' >&2
     exit 1
 fi
-python_project_args=()
-for project_dir in "${python_projects[@]}"; do
-    python_project_args+=(--python-project "${project_dir}")
-done
 RPP_DEV_DIR="${repository_dir}" bash "${setup_dir}/install_dependencies.sh" \
     --dependencies-only "${python_project_args[@]}" "${pyqt6_args[@]}"
 "$venv_python" "${colcon_entrypoint}" build --paths "${rpp_python_projects[@]}" "${python_projects[@]}"
