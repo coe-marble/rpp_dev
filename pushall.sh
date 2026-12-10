@@ -65,6 +65,13 @@ git commit -m "${1:-"Update"}"
 git push
 cd ..
 
+cd rpp_interfaces
+echo "Pushing rpp_interfaces"
+git add .
+git commit -m "${1:-"Update"}"
+git push
+cd ..
+
 cd ../rpp_docs
 git add .
 echo "Pushing rpp_docs"
