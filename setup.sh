@@ -5,13 +5,14 @@ setup_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repository_dir="${RPP_DEV_DIR:-${setup_dir}}"
 mode=setup
 pyqt6_args=()
+registration_args=()
 ros_packages=()
 ros_libraries=()
 plugin_libraries=()
 python_projects=()
 
 usage() {
-    echo "Usage: $0 [--install|--ros-dependencies|--ros-build] [--with-pyqt6] [--python-project DIR]... [--ros-package DIR|--ros-library DIR|--plugin-library DIR]..." >&2
+    echo "Usage: $0 [--install|--ros-dependencies|--ros-build] [--with-pyqt6] [--override] [--python-project DIR]... [--ros-package DIR|--ros-library DIR|--plugin-library DIR]..." >&2
     exit 1
 }
 
@@ -25,6 +26,11 @@ while (( $# > 0 )); do
     case "$1" in
         --with-pyqt6)
             pyqt6_args=(--with-pyqt6)
+            shift
+            ;;
+        --override)
+            [[ "${mode}" == --ros-build ]] || usage
+            registration_args=(--override)
             shift
             ;;
         --python-project)
@@ -162,20 +168,20 @@ if [[ "${mode}" == --ros-build ]]; then
     build_ros_packages "${repository_dir}/src/rpp_cpp" "${ros_packages[@]}"
     rpp registry config set RPP_CPP_CORE_PATH "${workspace_dir}/build/rpp_cpp"
     rpp init-home
-    rpp library register "${repository_dir}/src/rpp_interfaces" --link --jobs 2
+    rpp library register "${repository_dir}/src/rpp_interfaces" --link --jobs 2 "${registration_args[@]}"
     build_ros_packages "${repository_dir}/src/rpp_interfaces"
     build_ros_packages "${repository_dir}/src/rpp_ros2"
     # Older rpp_ros2 revisions provide a ROS package without an RPP plugin library.
     if [[ -f "${repository_dir}/src/rpp_ros2/plugins.json" ]]; then
-        rpp library register "${repository_dir}/src/rpp_ros2" --link --jobs 2
+        rpp library register "${repository_dir}/src/rpp_ros2" --link --jobs 2 "${registration_args[@]}"
     fi
     for project_dir in "${plugin_libraries[@]}"; do
-        rpp library register "${project_dir}" --link --jobs 2
+        rpp library register "${project_dir}" --link --jobs 2 "${registration_args[@]}"
     done
     if (( ${#ros_libraries[@]} > 0 )); then
         build_ros_packages "${ros_libraries[@]}"
         for project_dir in "${ros_libraries[@]}"; do
-            rpp library register "${project_dir}" --link --jobs 2
+            rpp library register "${project_dir}" --link --jobs 2 "${registration_args[@]}"
         done
     fi
 fi

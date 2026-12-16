@@ -34,15 +34,18 @@ while (( $# > 0 )); do
     esac
 done
 
-if ! "$venv_python" -c 'import packaging, sys; sys.version_info >= (3, 11) or __import__("tomli")'; then
-    "$venv_python" -m pip install --no-cache-dir packaging 'tomli; python_version < "3.11"'
+# Keep ROS workspace overlays out of pip's installed-package scan. Old colcon
+# symlink installs can expose egg-info directories with missing metadata.
+if ! env -u PYTHONPATH "$venv_python" -c 'import packaging, sys; sys.version_info >= (3, 11) or __import__("tomli")'; then
+    env -u PYTHONPATH "$venv_python" -m pip install --no-cache-dir packaging 'tomli; python_version < "3.11"'
 fi
 
 # Install external dependencies together without asking pip to resolve local RPP projects.
 "$venv_python" - "${repository_dir}" "${with_pyqt6}" "${python_projects[@]}" <<'PYTHON'
-from pathlib import Path
+import os
 import subprocess
 import sys
+from pathlib import Path
 
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
@@ -79,12 +82,15 @@ requirements = {
 if with_pyqt6 == "true":
     requirements.add("PyQt6>=6.4,<7")
 if requirements:
+    pip_environment = os.environ.copy()
+    pip_environment.pop("PYTHONPATH", None)
     subprocess.run(
         [sys.executable, "-m", "pip", "install", "--no-cache-dir", *sorted(requirements)],
         check=True,
+        env=pip_environment,
     )
 PYTHON
 
 if [[ "${dependencies_only}" == false && "${#editable_projects[@]}" -gt 0 ]]; then
-    "$venv_python" -m pip install --no-cache-dir --no-deps "${editable_projects[@]}"
+    env -u PYTHONPATH "$venv_python" -m pip install --no-cache-dir --no-deps "${editable_projects[@]}"
 fi

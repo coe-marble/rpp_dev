@@ -60,7 +60,7 @@ RUN --mount=type=ssh \
     && git clone --recurse-submodules git@github.com:MOREnvironment/more_simulation.git /workspaces/rpp/ros2_ws/src/rpp_libraries/more_simulation \
     && git clone --recurse-submodules git@github.com:coe-marble/rpp_control.git /workspaces/rpp/ros2_ws/src/rpp_libraries/rpp_control \
     && git clone --recurse-submodules git@github.com:coe-marble/rpp_ros_interfaces.git "${WORKSPACE_PATH}/src/rpp_ros_interfaces" \
-    && git clone --recurse-submodules git@github.com:coe-marble/marble_control_msgs.git /workspaces/rpp/ros2_ws/src/marble_control_msgs \
+    && git clone --recurse-submodules git@github.com:coe-marble/marble_control_msgs.git "${WORKSPACE_PATH}/src/marble_ros2_interfaces" \
     # && git clone --recurse-submodules git@github.com:coe-marble/rpp_localization.git /workspaces/rpp/ros2_ws/src/rpp_libraries/rpp_localization \
     && chown -R "${USERNAME}:${USER_GID}" /workspaces
 
@@ -68,7 +68,7 @@ USER ${USERNAME}
 
 
 RUN RPP_DEV_DIR="${WORKSPACE_PATH}/src/rpp_dev" bash /opt/rpp-setup/setup.sh --ros-build --with-pyqt6 \
-    --ros-package "${WORKSPACE_PATH}/src/marble_control_msgs" \
+    --ros-package "${WORKSPACE_PATH}/src/marble_ros2_interfaces" \
     --ros-package "${WORKSPACE_PATH}/src/rpp_ros_interfaces" \
     --python-project "${WORKSPACE_PATH}/src/rpp_libraries/more_common" \
     --python-project "${WORKSPACE_PATH}/src/rpp_libraries/more_sensors" \
